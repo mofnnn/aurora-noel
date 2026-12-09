@@ -136,7 +136,7 @@ async function readMeta(id) {
 }
 
 async function removeGift(id) {
-  await Promise.all(['.json', '.meta.json', '.audio'].map(async (ext) => {
+  await Promise.all(['.json', '.meta.json', '.audio', '.cover.jpg'].map(async (ext) => {
     try { await fs.unlink(giftPath(id, ext)) } catch {}
   }))
 }
@@ -440,6 +440,11 @@ function validatePayload(p) {
     if (p.bg.data.length > 900 * 1024) return 'background-too-large'
     if (typeof p.bg.name === 'string' && p.bg.name.length > 60) return 'background-name-too-long'
   }
+  // 分享卡片封面：只收 1200×630 的 JPEG，微信对 og:image 的 webp 支持不稳定
+  if (p.cover !== undefined && p.cover !== null) {
+    if (typeof p.cover !== 'string' || !p.cover.startsWith('data:image/jpeg')) return 'bad-cover'
+    if (p.cover.length > 420 * 1024) return 'cover-too-large'
+  }
   if (typeof p.name === 'string' && p.name.length > 40) return 'name-too-long'
   if (typeof p.from === 'string' && p.from.length > 40) return 'from-too-long'
   if (typeof p.message === 'string' && p.message.length > 600) return 'message-too-long'
@@ -472,12 +477,17 @@ async function handleGift(req, res, url) {
     try { payload = JSON.parse(raw.toString('utf8')) } catch { return sendJSON(res, 400, { error: 'bad-json' }) }
     const bad = validatePayload(payload)
     if (bad) return sendJSON(res, 400, { error: bad })
+
+    // 封面单独落盘成 .cover.jpg，payload 里不再保留这份 base64
+    const coverData = typeof payload.cover === 'string' ? payload.cover : ''
+    if (coverData) delete payload.cover
+
     if (payload.scene !== undefined) {
       const scene = cleanScene(payload.scene)
       if (scene) payload.scene = scene
       else delete payload.scene
-      raw = Buffer.from(JSON.stringify(payload), 'utf8')
     }
+    if (coverData || payload.scene !== undefined) raw = Buffer.from(JSON.stringify(payload), 'utf8')
 
     const newGiftId = newId()
     const now = Date.now()
@@ -490,6 +500,14 @@ async function handleGift(req, res, url) {
       expose: payload.expose === true,
       from: String(payload.from || '').slice(0, 24),
       invite: invited || '',
+      hasCover: false,
+    }
+    if (coverData) {
+      const decoded = decodeDataUrl(coverData)
+      if (decoded) {
+        await writeAtomic(giftPath(newGiftId, '.cover.jpg'), decoded.buf)
+        meta.hasCover = true
+      }
     }
     await writeAtomic(giftPath(newGiftId, '.json'), raw)
     await writeAtomic(giftPath(newGiftId, '.meta.json'), JSON.stringify(meta))
@@ -736,6 +754,25 @@ async function handleGiftPhoto(req, res, id, index) {
   res.end(req.method === 'HEAD' ? undefined : decoded.buf)
 }
 
+async function handleGiftCover(req, res, id) {
+  if (!validId(id)) return sendJSON(res, 400, { error: 'bad-id' })
+  const meta = await readMeta(id)
+  if (!meta) return sendJSON(res, 404, { error: 'not-found' })
+  try {
+    const buf = await fs.readFile(giftPath(id, '.cover.jpg'))
+    res.writeHead(200, {
+      'content-type': 'image/jpeg',
+      'content-length': buf.length,
+      'cache-control': 'public, max-age=2592000, immutable',
+      'x-robots-tag': 'noindex',
+    })
+    res.end(req.method === 'HEAD' ? undefined : buf)
+  } catch {
+    res.writeHead(302, { location: '/og-cover.jpg', 'cache-control': 'no-cache' })
+    res.end()
+  }
+}
+
 async function handleGiftPage(req, res, id) {
   if (!validId(id)) return pageNotFound(res, '链接不对', '这个分享链接看起来不完整，请让朋友重新发一次。')
   const meta = await readMeta(id)
@@ -749,7 +786,9 @@ async function handleGiftPage(req, res, id) {
   const sender = String(gift.from || '').slice(0, 24)
   const message = String(gift.message || '愿今夜的星光，落在你身旁。').slice(0, 80)
   const photos = Array.isArray(gift.photos) ? gift.photos.length : 0
-  const image = photos ? `${APP_ORIGIN}/api/gift/${id}/photo/0` : `${APP_ORIGIN}/og-cover.jpg`
+  const image = meta.hasCover
+    ? `${APP_ORIGIN}/api/gift/${id}/cover.jpg`
+    : `${APP_ORIGIN}/og-cover.jpg`
   const title = sender
     ? `${sender} 给你留了一棵圣诞树`
     : (name ? `${name}，有一棵圣诞树想给你看` : '有一棵圣诞树想给你看')
@@ -760,6 +799,10 @@ async function handleGiftPage(req, res, id) {
 <meta property="og:title" content="${esc(title)}"/>
 <meta property="og:description" content="${esc(desc)}"/>
 <meta property="og:image" content="${esc(image)}"/>
+<meta property="og:image:secure_url" content="${esc(image)}"/>
+<meta property="og:image:type" content="image/jpeg"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
 <meta property="og:url" content="${esc(`${APP_ORIGIN}/gift/${id}`)}"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="${esc(title)}"/>
@@ -1264,6 +1307,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/gift' || url.pathname === '/api/gift/') return await handleGift(req, res, url)
     const photoMatch = /^\/api\/gift\/([a-f0-9]{16})\/photo\/(\d{1,2})\/?$/.exec(url.pathname)
     if (photoMatch) return await handleGiftPhoto(req, res, photoMatch[1], Number(photoMatch[2]))
+    const coverMatch = /^\/api\/gift\/([a-f0-9]{16})\/cover\.jpg\/?$/.exec(url.pathname)
+    if (coverMatch) return await handleGiftCover(req, res, coverMatch[1])
     if (url.pathname === '/api/wall') {
       const { items, next } = await readWall(Number(url.searchParams.get('before') || 0) || 0)
       return sendJSON(res, 200, { items, next })

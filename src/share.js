@@ -36,6 +36,152 @@ const MAX_SHARE_PHOTOS = 12
 const MAX_BG_CHARS = 700 * 1024
 const MAX_BODY_CHARS = 5 * 1024 * 1024
 
+// 微信的链接卡片只认 jpg/png 的 og:image（webp 时经常只剩文字），
+// 所以分享时我们自己画一张 1200×630 的 JPEG 封面跟礼盒一起存上去。
+const COVER_WIDTH = 1200
+const COVER_HEIGHT = 630
+const MAX_COVER_CHARS = 420 * 1024
+
+function roundRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + rr, y)
+  ctx.arcTo(x + w, y, x + w, y + h, rr)
+  ctx.arcTo(x + w, y + h, x, y + h, rr)
+  ctx.arcTo(x, y + h, x, y, rr)
+  ctx.arcTo(x, y, x + w, y, rr)
+  ctx.closePath()
+}
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = reject
+    image.src = src
+  })
+}
+
+function wrapLines(ctx, text, maxWidth, maxLines) {
+  const chars = Array.from(String(text || '').replace(/\s+/g, ' ').trim())
+  const lines = []
+  let line = ''
+  for (const ch of chars) {
+    const next = line + ch
+    if (line && ctx.measureText(next).width > maxWidth) {
+      lines.push(line)
+      if (lines.length === maxLines) return lines
+      line = ch
+    } else {
+      line = next
+    }
+  }
+  if (line) lines.push(line)
+  return lines.slice(0, maxLines)
+}
+
+async function buildCover({ name, message, from, photo }) {
+  const canvas = document.createElement('canvas')
+  canvas.width = COVER_WIDTH
+  canvas.height = COVER_HEIGHT
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return ''
+
+  const sky = ctx.createLinearGradient(0, 0, 0, COVER_HEIGHT)
+  sky.addColorStop(0, '#050d16')
+  sky.addColorStop(.55, '#0b2231')
+  sky.addColorStop(1, '#132f41')
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT)
+
+  const aurora = ctx.createRadialGradient(790, 80, 10, 790, 120, 640)
+  aurora.addColorStop(0, 'rgba(96,255,196,.30)')
+  aurora.addColorStop(.55, 'rgba(46,150,160,.13)')
+  aurora.addColorStop(1, 'rgba(8,18,28,0)')
+  ctx.fillStyle = aurora
+  ctx.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT)
+
+  const warm = ctx.createRadialGradient(1020, 560, 10, 1020, 560, 340)
+  warm.addColorStop(0, 'rgba(255,196,110,.20)')
+  warm.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = warm
+  ctx.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT)
+
+  let seed = 7
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let index = 0; index < 150; index++) {
+    ctx.fillStyle = `rgba(230,246,255,${.08 + rand() * .32})`
+    ctx.beginPath()
+    ctx.arc(rand() * COVER_WIDTH, rand() * COVER_HEIGHT * .84, .5 + rand() * 1.7, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  ctx.fillStyle = 'rgba(5,14,22,.9)'
+  const tree = (bx, baseline, width, height) => {
+    ctx.beginPath()
+    ctx.moveTo(bx, baseline)
+    ctx.lineTo(bx + width / 2, baseline - height)
+    ctx.lineTo(bx + width, baseline)
+    ctx.closePath()
+    ctx.fill()
+  }
+  tree(880, 648, 250, 260)
+  tree(1000, 648, 280, 360)
+  tree(1100, 648, 210, 220)
+
+  const photoBox = photo ? { x: 76, y: 96, w: 444, h: 440 } : null
+  if (photoBox) {
+    const image = await loadImageElement(photo).catch(() => null)
+    if (image) {
+      const ratio = Math.max(photoBox.w / image.width, photoBox.h / image.height)
+      const width = image.width * ratio
+      const height = image.height * ratio
+      ctx.save()
+      roundRect(ctx, photoBox.x, photoBox.y, photoBox.w, photoBox.h, 20)
+      ctx.clip()
+      ctx.drawImage(image, photoBox.x + (photoBox.w - width) / 2, photoBox.y + (photoBox.h - height) / 2, width, height)
+      ctx.restore()
+      ctx.strokeStyle = 'rgba(255,214,138,.82)'
+      ctx.lineWidth = 3
+      roundRect(ctx, photoBox.x, photoBox.y, photoBox.w, photoBox.h, 20)
+      ctx.stroke()
+    }
+  }
+
+  const left = photoBox ? 572 : 84
+  const maxWidth = COVER_WIDTH - left - 72
+  const who = String(from || name || '有人').slice(0, 14)
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = 'rgba(150,200,185,.92)'
+  ctx.font = '600 20px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
+  try { ctx.letterSpacing = '6px' } catch {}
+  ctx.fillText('AURORA NOËL · 圣诞分享', left, 152)
+  try { ctx.letterSpacing = '0px' } catch {}
+
+  ctx.fillStyle = '#f3ead9'
+  ctx.font = `500 ${photoBox ? 44 : 50}px "Songti SC","Noto Serif SC",Georgia,serif`
+  ctx.fillText(`${who} 给你留了一棵`, left, 244)
+
+  ctx.fillStyle = '#ffe3a8'
+  ctx.font = `600 ${photoBox ? 82 : 92}px "Songti SC","Noto Serif SC",Georgia,serif`
+  ctx.fillText('圣诞树', left, 340)
+
+  ctx.fillStyle = '#cfe0da'
+  ctx.font = `400 ${photoBox ? 27 : 30}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`
+  wrapLines(ctx, message || '愿今夜的星光，落在你身旁。', maxWidth, 3)
+    .forEach((line, index) => ctx.fillText(line, left, 408 + index * 42))
+
+  ctx.fillStyle = 'rgba(127,167,155,.95)'
+  ctx.font = '400 22px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
+  ctx.fillText('ggtips.xyz · 30 天内有效', left, 566)
+
+  for (const quality of [.82, .72, .62]) {
+    const data = canvas.toDataURL('image/jpeg', quality)
+    if (data.startsWith('data:image/jpeg') && data.length <= MAX_COVER_CHARS) return data
+  }
+  return ''
+}
+
 export async function createShareLink({ name, message, from, removed, photos, audioFile, expose, scene, background, code, onProgress, onAudioProgress }) {
   if (location.protocol === 'file:') throw new Error('unavailable')
   if (audioFile && audioFile.size > MAX_AUDIO_BYTES) throw new Error('audio-too-large')
@@ -72,6 +218,11 @@ export async function createShareLink({ name, message, from, removed, photos, au
     } catch {}
   }
 
+  let payloadCover = ''
+  try {
+    payloadCover = await buildCover({ name, message, from, photo: payloadPhotos[0]?.data })
+  } catch { payloadCover = '' }
+
   let body = ''
   for (;;) {
     body = JSON.stringify({
@@ -85,11 +236,17 @@ export async function createShareLink({ name, message, from, removed, photos, au
       expose: Boolean(expose),
       ...(scene ? { scene } : {}),
       ...(payloadBg ? { bg: payloadBg } : {}),
+      ...(payloadCover ? { cover: payloadCover } : {}),
     })
     if (body.length <= MAX_BODY_CHARS) break
-    if (!payloadPhotos.length) throw new Error('too-large')
-    payloadPhotos.shift()
-    skipped += 1
+    if (payloadPhotos.length) {
+      payloadPhotos.shift()
+      skipped += 1
+      continue
+    }
+    if (payloadBg) { payloadBg = null; continue }
+    if (payloadCover) { payloadCover = ''; continue }
+    throw new Error('too-large')
   }
 
   let response

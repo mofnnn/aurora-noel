@@ -43,6 +43,7 @@ const MAX_BODY_CHARS = 5 * 1024 * 1024
 const COVER_WIDTH = 1200
 const COVER_HEIGHT = 630
 const MAX_COVER_CHARS = 420 * 1024
+const CARD_TREE_SRC = '/card-tree.jpg'
 
 function roundRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2)
@@ -82,13 +83,15 @@ function wrapLines(ctx, text, maxWidth, maxLines) {
   return lines.slice(0, maxLines)
 }
 
-async function buildCover({ name, message, from, photo, url }) {
+async function buildCover({ message, url }) {
   const canvas = document.createElement('canvas')
   canvas.width = COVER_WIDTH
   canvas.height = COVER_HEIGHT
   const ctx = canvas.getContext('2d')
   if (!ctx) return ''
 
+  // 固定模板：夜空 + 极光 + 雪 + 左侧圣诞树插画 + 右侧标题。
+  // 每次分享只有「定制祝福」和右下角二维码会变，不再印域名。
   const sky = ctx.createLinearGradient(0, 0, 0, COVER_HEIGHT)
   sky.addColorStop(0, '#050d16')
   sky.addColorStop(.55, '#0b2231')
@@ -118,65 +121,44 @@ async function buildCover({ name, message, from, photo, url }) {
     ctx.fill()
   }
 
-  ctx.fillStyle = 'rgba(5,14,22,.9)'
-  const tree = (bx, baseline, width, height) => {
-    ctx.beginPath()
-    ctx.moveTo(bx, baseline)
-    ctx.lineTo(bx + width / 2, baseline - height)
-    ctx.lineTo(bx + width, baseline)
-    ctx.closePath()
-    ctx.fill()
+  const frame = { x: 76, y: 96, w: 444, h: 440 }
+  const photo = await loadImageElement(CARD_TREE_SRC).catch(() => null)
+  if (photo) {
+    const ratio = Math.max(frame.w / photo.width, frame.h / photo.height)
+    const width = photo.width * ratio
+    const height = photo.height * ratio
+    ctx.save()
+    roundRect(ctx, frame.x, frame.y, frame.w, frame.h, 20)
+    ctx.clip()
+    ctx.drawImage(photo, frame.x + (frame.w - width) / 2, frame.y + (frame.h - height) / 2, width, height)
+    ctx.restore()
   }
-  tree(880, 648, 250, 260)
-  tree(1000, 648, 280, 360)
-  tree(1100, 648, 210, 220)
+  ctx.strokeStyle = 'rgba(255,214,138,.82)'
+  ctx.lineWidth = 3
+  roundRect(ctx, frame.x, frame.y, frame.w, frame.h, 20)
+  ctx.stroke()
 
-  // 带二维码时，内容整体收进 1:1 中间安全区（微信卡片会裁掉两侧），二维码才不会被裁没
-  const card = Boolean(url)
-  const photoBox = photo ? (card ? { x: 296, y: 60, w: 196, h: 216 } : { x: 76, y: 96, w: 444, h: 440 }) : null
-  if (photoBox) {
-    const image = await loadImageElement(photo).catch(() => null)
-    if (image) {
-      const ratio = Math.max(photoBox.w / image.width, photoBox.h / image.height)
-      const width = image.width * ratio
-      const height = image.height * ratio
-      ctx.save()
-      roundRect(ctx, photoBox.x, photoBox.y, photoBox.w, photoBox.h, 20)
-      ctx.clip()
-      ctx.drawImage(image, photoBox.x + (photoBox.w - width) / 2, photoBox.y + (photoBox.h - height) / 2, width, height)
-      ctx.restore()
-      ctx.strokeStyle = 'rgba(255,214,138,.82)'
-      ctx.lineWidth = 3
-      roundRect(ctx, photoBox.x, photoBox.y, photoBox.w, photoBox.h, 20)
-      ctx.stroke()
-    }
-  }
-
-  const left = card ? 520 : photoBox ? 572 : 84
-  const textRight = card ? 892 : COVER_WIDTH - 72
-  const maxWidth = textRight - left
-  const who = String(from || name || '有人').slice(0, 14)
+  const left = 572
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = 'rgba(150,200,185,.92)'
   ctx.font = '600 20px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
   try { ctx.letterSpacing = '6px' } catch {}
-  ctx.fillText('AURORA NOËL · 圣诞分享', left, card ? 124 : 152)
+  ctx.fillText('AURORA NOËL · 圣诞分享', left, 152)
   try { ctx.letterSpacing = '0px' } catch {}
 
   ctx.fillStyle = '#f3ead9'
-  ctx.font = `500 ${card ? 38 : photoBox ? 44 : 50}px "Songti SC","Noto Serif SC",Georgia,serif`
-  ctx.fillText(`${who} 给你留了一棵`, left, card ? 214 : 244)
+  ctx.font = '500 44px "Songti SC","Noto Serif SC",Georgia,serif'
+  ctx.fillText('给你留了一棵', left, 246)
 
   ctx.fillStyle = '#ffe3a8'
-  ctx.font = `600 ${card ? 68 : photoBox ? 82 : 92}px "Songti SC","Noto Serif SC",Georgia,serif`
-  ctx.fillText('圣诞树', left, card ? 300 : 340)
+  ctx.font = '600 92px "Songti SC","Noto Serif SC",Georgia,serif'
+  ctx.fillText('圣诞树', left, 348)
 
   ctx.fillStyle = '#cfe0da'
-  ctx.font = `400 ${card ? 25 : photoBox ? 27 : 30}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`
-  wrapLines(ctx, message || '愿今夜的星光，落在你身旁。', maxWidth, card ? 3 : 3)
-    .forEach((line, index) => ctx.fillText(line, left, (card ? 352 : 408) + index * (card ? 30 : 42)))
+  ctx.font = '400 28px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
+  wrapLines(ctx, message || '愿今夜的星光，落在你身旁。', 368, 3)
+    .forEach((line, index) => ctx.fillText(line, left, 432 + index * 40))
 
-  // 二维码里是最终分享链接；和文字二选一，不再把域名印在图上
   if (url) {
     try {
       const code = qrcode(0, 'M')
@@ -184,8 +166,8 @@ async function buildCover({ name, message, from, photo, url }) {
       code.make()
       const count = code.getModuleCount()
       const panel = 178
-      const px = card ? 511 : COVER_WIDTH - 56 - panel
-      const py = card ? 408 : 398
+      const px = COVER_WIDTH - 56 - panel
+      const py = 398
       ctx.fillStyle = 'rgba(246,250,247,.97)'
       roundRect(ctx, px, py, panel, panel, 16)
       ctx.fill()
@@ -199,10 +181,10 @@ async function buildCover({ name, message, from, photo, url }) {
           if (code.isDark(row, col)) ctx.fillRect(ox + col * cell, oy + row * cell, cell, cell)
         }
       }
-      ctx.fillStyle = 'rgba(127,167,155,.95)'
+      ctx.fillStyle = 'rgba(150,190,180,.9)'
       ctx.font = '400 18px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
       ctx.textAlign = 'center'
-      ctx.fillText('扫码打开', px + panel / 2, py + panel + 26)
+      ctx.fillText('扫码打开', px + panel / 2, py + panel + 28)
       ctx.textAlign = 'left'
     } catch {}
   }
@@ -341,7 +323,7 @@ export async function createShareLink({ name, message, from, removed, photos, au
   // 二维码里是最终链接，所以封面要等 id 和链接都确定后再画，再用 PUT 补上去
   let hasCover = false
   try {
-    const cover = await buildCover({ name, message, from, photo: payloadPhotos[0]?.data, url })
+    const cover = await buildCover({ message, url })
     if (cover) hasCover = await uploadCover(result.id, cover)
   } catch { hasCover = false }
 

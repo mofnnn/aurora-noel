@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
 import {
-  Aperture, ArrowUpRight, Check, CircleHelp, Copy, Gift, Hand, ImagePlus, Images,
+  Aperture, ArrowUpRight, Check, CircleHelp, Copy, Download, Gift, Hand, ImagePlus, Images,
   Loader2, Mouse, Music2, Pause, PenLine, Play, Settings2, Share2, Snowflake, Sparkles, Trash2,
   RotateCcw, TreePine, Upload, X,
 } from 'lucide-react'
@@ -373,10 +373,13 @@ function BlessingForm({name,message,from,scene,photos,removed,audioFile,audioTit
   const [leftNow,setLeftNow]=useState(invite?invite.left:null)
   const [mine,setMine]=useState(()=>readMyGifts())
   const [copiedLink,setCopiedLink]=useState('')
+  const [coverUrl,setCoverUrl]=useState('')
+  const [coverSaved,setCoverSaved]=useState('')
   useEffect(()=>{if(invite)setLeftNow(invite.left)},[invite])
   const gated=Boolean(inviteCode)&&leftNow===null
   const exhausted=Boolean(inviteCode)&&leftNow!==null&&leftNow<=0
-  const canMake=inviteCode?!exhausted&&!gated:owner
+  // 邀请码失效/还没查到时，作者本机仍然可以生成（否则带上一个写错的 ?code= 会把自己锁死）
+  const canMake=inviteCode?(owner||(!exhausted&&!gated)):owner
   const [exposeWall,setExposeWall]=useState(false)
   const field=useRef(null)
   useEffect(()=>{field.current?.focus()},[])
@@ -386,7 +389,7 @@ function BlessingForm({name,message,from,scene,photos,removed,audioFile,audioTit
   const preview=(nextName()?nextName()+'，':'')+nextMessage()
   const shareable=photos.filter(item=>item.blob).length
   async function generate() {
-    setBusy(true); setNotice(''); setLink(''); setCopied(false); setSharedAudio(false)
+    setBusy(true); setNotice(''); setLink(''); setCopied(false); setSharedAudio(false); setCoverUrl(''); setCoverSaved('')
     const payload={name:nextName(),message:nextMessage(),from:nextFrom()}
     onSave(payload)
     try {
@@ -398,6 +401,7 @@ function BlessingForm({name,message,from,scene,photos,removed,audioFile,audioTit
       setLink(result.url)
       setSharedAudio(result.hasAudio)
       setSharedCount(result.photoCount)
+      setCoverUrl(result.hasCover ? `/api/gift/${result.id}/cover.jpg` : '')
       setMine(rememberGift({link:result.url,name:nextName()}))
       // 主动帮用户先复制一次：手机上很多人点完就退，链接会找不回来
       try { await navigator.clipboard.writeText(result.url); setCopied(true); setCopiedLink(result.url) } catch {}
@@ -495,9 +499,18 @@ function BlessingForm({name,message,from,scene,photos,removed,audioFile,audioTit
         </button>
         {navigator.share&&<button type="button" className="secondary" onClick={shareLink}><Share2 size={15}/>分享</button>}
       </div>}
+      {link&&coverUrl&&<div className="share-card">
+        <img src={coverUrl} alt="分享卡片图：二维码里就是这条链接" loading="lazy"/>
+        <div className="share-card-row">
+          <a className="secondary share-card-save" href={coverUrl} download="aurora-noel-card.jpg" onClick={()=>setCoverSaved(coverUrl)}>
+            <Download size={15}/>{coverSaved===coverUrl?'已保存':'下载卡片图'}
+          </a>
+          <span className="share-hint">二维码里就是这条链接。手机上也可以长按图片保存，发朋友圈或直接发图都行。</span>
+        </div>
+      </div>}
       {link&&<p className="notice">已包含 {sharedCount} 张照片{sharedAudio?'和 1 首音乐':''}。</p>}
       {link&&<p className="share-hint">{copiedLink===link?'链接已经复制好了，直接去粘贴给朋友就行。':'这条链接已经存在这台设备上，关掉面板或刷新页面，都能在下面的「我生成的礼盒」里再找到。'}</p>}
-      {link&&canMake&&inviteCode&&<button type="button" className="secondary share-again" onClick={()=>{setLink('');setNotice('');setSharedCount(0);setSharedAudio(false)}}>
+      {link&&canMake&&inviteCode&&<button type="button" className="secondary share-again" onClick={()=>{setLink('');setNotice('');setSharedCount(0);setSharedAudio(false);setCoverUrl('');setCoverSaved('')}}>
         <Gift size={15}/>再做一份
       </button>}
       {mine.length>0&&<div className="my-gifts">

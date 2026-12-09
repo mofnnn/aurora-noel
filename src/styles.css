@@ -121,6 +121,12 @@ button svg{flex:none}
 .share-result{display:flex;gap:7px;margin-top:10px;flex-wrap:wrap}
 .share-result input{flex:1 1 100%;min-width:0;padding:10px 11px;border:1px solid #a4c6ce55;border-radius:7px;background:#061420;color:#ffe9c4;font-size:11.5px}
 .share-result .secondary{flex:1 1 0}
+.share-card{margin-top:12px;border:1px solid #a4c6ce44;border-radius:10px;overflow:hidden;background:#04111a}
+.share-card img{display:block;width:100%;height:auto}
+.share-card-row{display:flex;align-items:center;gap:10px;padding:9px 10px;flex-wrap:wrap;border-top:1px solid #a4c6ce2e}
+.share-card-row .share-hint{flex:1 1 150px;margin:0}
+.share-card-save{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:8px;border:1px solid #e0bd7c66;color:#ffe3a8;text-decoration:none;font-size:12px;white-space:nowrap}
+.share-card-save:hover{background:#e0bd7c1f}
 .gift-badge{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;padding:5px 10px;border:1px solid #f0c99555;border-radius:100px;background:#0c1f2acc;color:#f6d5a2;font-size:11px;letter-spacing:.04em}
 .gift-badge.is-error{border-color:#ff9a8a66;color:#ffb9ae}
 .invite-badge{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;padding:5px 10px;border:1px solid #8fd3c055;border-radius:100px;background:#0a2229cc;color:#b8e8dc;font-size:11px;letter-spacing:.04em}

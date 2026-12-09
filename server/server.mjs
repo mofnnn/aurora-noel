@@ -570,12 +570,24 @@ async function handleGift(req, res, url) {
 
   if (req.method === 'PUT') {
     const type = String(req.headers['content-type'] || '')
-    if (!/^audio\//i.test(type)) return sendJSON(res, 415, { error: 'bad-audio' })
     const meta = await readMeta(id)
     if (!meta) return sendJSON(res, 404, { error: 'not-found' })
     if (meta.createdAt && Date.now() - meta.createdAt > TTL_MS) {
       await removeGift(id); return sendJSON(res, 410, { error: 'expired' })
     }
+
+    // 分享卡片封面：客户端拿到最终链接后画好（含二维码），用 PUT 补传
+    if (/^image\/jpe?g/i.test(type) && url.searchParams.get('cover') === '1') {
+      let raw
+      try { raw = await readBody(req, 440 * 1024) } catch (e) { return sendJSON(res, e.status || 400, { error: e.message }) }
+      if (raw.length < 1024 || raw[0] !== 0xff || raw[1] !== 0xd8) return sendJSON(res, 400, { error: 'bad-cover' })
+      await writeAtomic(giftPath(id, '.cover.jpg'), raw)
+      await writeAtomic(giftPath(id, '.meta.json'), JSON.stringify({ ...meta, hasCover: true, coverBytes: raw.length }))
+      log({ ev: 'gift-cover', id, bytes: raw.length })
+      return sendJSON(res, 200, { ok: true })
+    }
+
+    if (!/^audio\//i.test(type)) return sendJSON(res, 415, { error: 'bad-audio' })
     let raw
     try { raw = await readBody(req, MAX_AUDIO) } catch (e) { return sendJSON(res, e.status || 400, { error: e.message }) }
     await writeAtomic(giftPath(id, '.audio'), raw)

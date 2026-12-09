@@ -1,3 +1,5 @@
+import qrcode from 'qrcode-generator'
+
 const endpoint = '/api/gift'
 const MAX_PHOTO_CHARS = 900 * 1024
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024
@@ -80,7 +82,7 @@ function wrapLines(ctx, text, maxWidth, maxLines) {
   return lines.slice(0, maxLines)
 }
 
-async function buildCover({ name, message, from, photo }) {
+async function buildCover({ name, message, from, photo, url }) {
   const canvas = document.createElement('canvas')
   canvas.width = COVER_WIDTH
   canvas.height = COVER_HEIGHT
@@ -129,7 +131,9 @@ async function buildCover({ name, message, from, photo }) {
   tree(1000, 648, 280, 360)
   tree(1100, 648, 210, 220)
 
-  const photoBox = photo ? { x: 76, y: 96, w: 444, h: 440 } : null
+  // 带二维码时，内容整体收进 1:1 中间安全区（微信卡片会裁掉两侧），二维码才不会被裁没
+  const card = Boolean(url)
+  const photoBox = photo ? (card ? { x: 76, y: 76, w: 368, h: 334 } : { x: 76, y: 96, w: 444, h: 440 }) : null
   if (photoBox) {
     const image = await loadImageElement(photo).catch(() => null)
     if (image) {
@@ -148,38 +152,82 @@ async function buildCover({ name, message, from, photo }) {
     }
   }
 
-  const left = photoBox ? 572 : 84
-  const maxWidth = COVER_WIDTH - left - 72
+  const left = card ? 480 : photoBox ? 572 : 84
+  const textRight = COVER_WIDTH - 72
+  const maxWidth = textRight - left
   const who = String(from || name || '有人').slice(0, 14)
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = 'rgba(150,200,185,.92)'
   ctx.font = '600 20px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
   try { ctx.letterSpacing = '6px' } catch {}
-  ctx.fillText('AURORA NOËL · 圣诞分享', left, 152)
+  ctx.fillText('AURORA NOËL · 圣诞分享', left, card ? 150 : 152)
   try { ctx.letterSpacing = '0px' } catch {}
 
   ctx.fillStyle = '#f3ead9'
-  ctx.font = `500 ${photoBox ? 44 : 50}px "Songti SC","Noto Serif SC",Georgia,serif`
-  ctx.fillText(`${who} 给你留了一棵`, left, 244)
+  ctx.font = `500 ${card ? 38 : photoBox ? 44 : 50}px "Songti SC","Noto Serif SC",Georgia,serif`
+  ctx.fillText(`${who} 给你留了一棵`, left, card ? 220 : 244)
 
   ctx.fillStyle = '#ffe3a8'
-  ctx.font = `600 ${photoBox ? 82 : 92}px "Songti SC","Noto Serif SC",Georgia,serif`
-  ctx.fillText('圣诞树', left, 340)
+  ctx.font = `600 ${card ? 68 : photoBox ? 82 : 92}px "Songti SC","Noto Serif SC",Georgia,serif`
+  ctx.fillText('圣诞树', left, card ? 304 : 340)
 
   ctx.fillStyle = '#cfe0da'
-  ctx.font = `400 ${photoBox ? 27 : 30}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`
-  wrapLines(ctx, message || '愿今夜的星光，落在你身旁。', maxWidth, 3)
-    .forEach((line, index) => ctx.fillText(line, left, 408 + index * 42))
+  ctx.font = `400 ${card ? 25 : photoBox ? 27 : 30}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`
+  wrapLines(ctx, message || '愿今夜的星光，落在你身旁。', maxWidth, card ? 2 : 3)
+    .forEach((line, index) => ctx.fillText(line, left, (card ? 362 : 408) + index * (card ? 36 : 42)))
 
-  ctx.fillStyle = 'rgba(127,167,155,.95)'
-  ctx.font = '400 22px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
-  ctx.fillText('ggtips.xyz · 30 天内有效', left, 566)
+  // 二维码里是最终分享链接；和文字二选一，不再把域名印在图上
+  if (url) {
+    try {
+      const code = qrcode(0, 'M')
+      code.addData(url)
+      code.make()
+      const count = code.getModuleCount()
+      const panel = 178
+      const px = card ? 511 : COVER_WIDTH - 56 - panel
+      const py = card ? 408 : 398
+      ctx.fillStyle = 'rgba(246,250,247,.97)'
+      roundRect(ctx, px, py, panel, panel, 16)
+      ctx.fill()
+      const cell = Math.max(2, Math.floor((panel - 24) / count))
+      const size = cell * count
+      const ox = px + (panel - size) / 2
+      const oy = py + (panel - size) / 2
+      ctx.fillStyle = '#08131c'
+      for (let row = 0; row < count; row++) {
+        for (let col = 0; col < count; col++) {
+          if (code.isDark(row, col)) ctx.fillRect(ox + col * cell, oy + row * cell, cell, cell)
+        }
+      }
+      ctx.fillStyle = 'rgba(127,167,155,.95)'
+      ctx.font = '400 18px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText('扫码打开', px + panel / 2, py + panel + 26)
+      ctx.textAlign = 'left'
+    } catch {}
+  }
 
   for (const quality of [.82, .72, .62]) {
     const data = canvas.toDataURL('image/jpeg', quality)
     if (data.startsWith('data:image/jpeg') && data.length <= MAX_COVER_CHARS) return data
   }
   return ''
+}
+
+async function uploadCover(id, dataUrl) {
+  const comma = dataUrl.indexOf(',')
+  if (comma < 0) return false
+  const binary = atob(dataUrl.slice(comma + 1))
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+  try {
+    const response = await fetch(`${endpoint}?id=${encodeURIComponent(id)}&cover=1`, {
+      method: 'PUT',
+      headers: { 'content-type': 'image/jpeg' },
+      body: bytes,
+    })
+    return response.ok
+  } catch { return false }
 }
 
 export async function createShareLink({ name, message, from, removed, photos, audioFile, expose, scene, background, code, onProgress, onAudioProgress }) {
@@ -218,11 +266,6 @@ export async function createShareLink({ name, message, from, removed, photos, au
     } catch {}
   }
 
-  let payloadCover = ''
-  try {
-    payloadCover = await buildCover({ name, message, from, photo: payloadPhotos[0]?.data })
-  } catch { payloadCover = '' }
-
   let body = ''
   for (;;) {
     body = JSON.stringify({
@@ -236,7 +279,6 @@ export async function createShareLink({ name, message, from, removed, photos, au
       expose: Boolean(expose),
       ...(scene ? { scene } : {}),
       ...(payloadBg ? { bg: payloadBg } : {}),
-      ...(payloadCover ? { cover: payloadCover } : {}),
     })
     if (body.length <= MAX_BODY_CHARS) break
     if (payloadPhotos.length) {
@@ -245,7 +287,6 @@ export async function createShareLink({ name, message, from, removed, photos, au
       continue
     }
     if (payloadBg) { payloadBg = null; continue }
-    if (payloadCover) { payloadCover = ''; continue }
     throw new Error('too-large')
   }
 
@@ -297,9 +338,17 @@ export async function createShareLink({ name, message, from, removed, photos, au
     if (probe.ok && probe.headers.get('x-gift-preview') === '1') url = `${location.origin}/gift/${result.id}`
   } catch {}
 
+  // 二维码里是最终链接，所以封面要等 id 和链接都确定后再画，再用 PUT 补上去
+  let hasCover = false
+  try {
+    const cover = await buildCover({ name, message, from, photo: payloadPhotos[0]?.data, url })
+    if (cover) hasCover = await uploadCover(result.id, cover)
+  } catch { hasCover = false }
+
   return {
     id: result.id,
     hasAudio,
+    hasCover,
     url,
     photoCount: payloadPhotos.length,
     bgIncluded: Boolean(payloadBg),

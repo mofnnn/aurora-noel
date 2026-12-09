@@ -107,6 +107,11 @@ function needleGeometry(lite) {
   const needles=new T.BufferGeometry()
   needles.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   needles.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  needles.userData.meanLuminance=(()=>{
+    let total=0
+    for(let i=0;i<colors.length;i+=3) total+=.2126*colors[i]+.7152*colors[i+1]+.0722*colors[i+2]
+    return total/(colors.length/3)||1
+  })()
   needles.computeVertexNormals()
   const branchesGeo=mergeGeometries(wood)
   wood.forEach(g=>g.dispose())
@@ -121,6 +126,7 @@ const pointVertex=`
   uniform float pixels;
   uniform float audio;
   uniform float garland;
+  uniform float bright;
   attribute vec3 drift;
   attribute vec3 color;
   attribute float seed;
@@ -140,7 +146,7 @@ const pointVertex=`
     vBurst=smoothstep(0.06,.78,spread);
     float chase=pow(.5+.5*sin(position.y*1.58-time*1.85),3.);
     float sparkle=mix(.67+.68*pow(wave,2.),.93+.21*wave+.23*chase,garland);
-    vColor=color*(sparkle+audio*.35)*(1.+1.38*vBurst);
+    vColor=color*(sparkle+audio*.35)*(1.+1.38*vBurst)*bright;
     vKind=kind;
     vec4 mv=modelViewMatrix*vec4(p,1.);
     float sparkSize=size+vBurst*(3.8+5.1*seed*seed);
@@ -149,6 +155,7 @@ const pointVertex=`
   }
 `
 const pointFragment=`
+  uniform float bright;
   varying vec3 vColor;
   varying float vKind;
   varying float vBurst;
@@ -159,8 +166,8 @@ const pointFragment=`
     float halo=exp(-r*r*mix(9.,6.4,vBurst))*(1.-smoothstep(.57,1.,r));
     float glint=exp(-abs(p.x)*36.-abs(p.y)*6.)+exp(-abs(p.y)*41.-abs(p.x)*6.);
     float brightness=halo*(.66+.17*vBurst)+core*.82+glint*vKind*.64;
-    if(brightness<.015)discard;
-    gl_FragColor=vec4(vColor+core*.67,brightness);
+    if(brightness*bright<.015)discard;
+    gl_FragColor=vec4(vColor+core*.67*bright,brightness*bright);
     #include <colorspace_fragment>
   }
 `
@@ -169,7 +176,7 @@ export function makePoints(rows, garland=false) {
   for(const [name,size] of [['position',3],['drift',3],['color',3],['seed',1],['size',1],['kind',1]]) {
     geometry.setAttribute(name,new T.Float32BufferAttribute(rows.flatMap(row=>row[name]),size))
   }
-  const uniforms={ time:{value:0}, spread:{value:0}, floating:{value:0}, burstWidth:{value:1}, pixels:{value:1}, audio:{value:0}, garland:{value:garland?1:0} }
+  const uniforms={ time:{value:0}, spread:{value:0}, floating:{value:0}, burstWidth:{value:1}, pixels:{value:1}, audio:{value:0}, garland:{value:garland?1:0}, bright:{value:1} }
   const material=new T.ShaderMaterial({uniforms,vertexShader:pointVertex,fragmentShader:pointFragment,transparent:true,
     blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
   const points=new T.Points(geometry,material)
@@ -395,7 +402,13 @@ function decorations(lite) {
     knots.count=config.boxes*2
     for(const mesh of [balls,packageWrap,ribbonA,ribbonB,knots]) if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
   }
-  return { boxes, baubles, update, frame(spread,width) {
+  return { boxes, baubles, update, setBrightness(value) {
+    const k=T.MathUtils.clamp(value,.3,1.7)
+    ballMaterial.envMapIntensity=1.25*k
+    metal.envMapIntensity=1.22*k
+    wrap.envMapIntensity=.95*k
+    ribbon.envMapIntensity=1.15*k
+  }, frame(spread,width) {
     animateBalls(balls.count,spread,width)
     animateBoxes(packageWrap.count,spread,width)
   } }
@@ -407,6 +420,13 @@ export function makeTree(lite, config) {
   const needleMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,envMapIntensity:.72})
   const wood=new T.MeshStandardMaterial({color:'#433327',roughness:.93})
   const branchWood=wood.clone()
+  // 针叶原本是绿色的顶点色。换色时不直接乘颜色（会变成墨绿/脏色），
+  // 而是把每个顶点压成"相对明度"再乘目标色，明暗层次保留、色相完全由用户选。
+  const needleAttr=branch.needles.getAttribute('color')
+  const needleOriginal=needleAttr.array.slice()
+  const meanLum=branch.needles.userData.meanLuminance||1
+  let needleWeights=null, treeTint=null, colorValue=''
+  const woodTint=new T.Color().copy(wood.color)
   const dissolve={value:0}
   dissolveDuringBurst(needleMaterial,dissolve)
   dissolveDuringBurst(branchWood,dissolve)
@@ -419,6 +439,55 @@ export function makeTree(lite, config) {
   body.add(bulbs.group,topper.group,jewelry.baubles,jewelry.boxes)
   tree.add(body)
   let particles, previous
+  let lampBase = 3
+  // 圣诞树自带的光只有三层：粒子/灯串/树顶星光。把它们统一乘一个系数，
+  // 针叶与金属装饰则等比压一点颜色/反射，避免只有光点在变、树身不动。
+  function setBrightness(value) {
+    const next = Number.isFinite(value) ? T.MathUtils.clamp(value, .3, 1.7) : 1
+    const glow = Math.pow(next, 1.45)
+    for (const points of [particles, bulbs.points, topper.glow]) {
+      if (points?.material?.uniforms?.bright) points.material.uniforms.bright.value = glow
+    }
+    topper.mesh.material.emissiveIntensity = .87 * glow
+    lampBase = 3 * glow
+    const tone = .42 + .58 * Math.pow(next, 1.1)
+    needleMaterial.color.setScalar(tone)
+    branchWood.color.copy(woodTint).multiplyScalar(tone)
+    jewelry.setBrightness(next)
+  }
+  function refreshWoodTint() {
+    if(treeTint) woodTint.copy(wood.color).lerp(treeTint,.45)
+    else woodTint.copy(wood.color)
+  }
+  function setColor(value) {
+    const hex=typeof value==='string'?value.trim():''
+    const wanted=!hex||hex==='classic'?'classic':hex.toLowerCase()
+    if(wanted===colorValue) return
+    colorValue=wanted
+    if(wanted==='classic') {
+      needleAttr.array.set(needleOriginal)
+      needleAttr.needsUpdate=true
+      treeTint=null
+      refreshWoodTint()
+      return
+    }
+    if(!needleWeights) {
+      const src=needleOriginal, weights=new Float32Array(src.length/3)
+      for(let i=0;i<src.length;i+=3) weights[i/3]=(.2126*src[i]+.7152*src[i+1]+.0722*src[i+2])/meanLum
+      needleWeights=weights
+    }
+    const tint=new T.Color(hex)
+    const dst=needleAttr.array
+    for(let i=0;i<needleWeights.length;i++) {
+      const v=Math.min(1.9,needleWeights[i])
+      dst[i*3]=tint.r*v
+      dst[i*3+1]=tint.g*v
+      dst[i*3+2]=tint.b*v
+    }
+    needleAttr.needsUpdate=true
+    treeTint=tint
+    refreshWoodTint()
+  }
   function update(settings) {
     if(!previous || ['particles','primary','accent'].some(key=>previous[key]!==settings[key])) {
       if(particles) {tree.remove(particles);particles.geometry.dispose();particles.material.dispose()}
@@ -426,11 +495,14 @@ export function makeTree(lite, config) {
       tree.add(particles)
     }
     if(!previous || ['boxes','bells','box1','box2','bellColor'].some(key=>previous[key]!==settings[key])) jewelry.update(settings)
+    if(settings.treeBrightness!==undefined) setBrightness(settings.treeBrightness/100)
+    else setBrightness(1)
+    if(settings.treeColor!==undefined) setColor(settings.treeColor)
     previous={...settings}
   }
   update(config)
   return {
-    root:tree, update,
+    root:tree, update, setBrightness, setColor,
     frame({time,dt,spread,burstWidth,floating,audio,pixels,reduce}) {
       if(!reduce && floating<.05) tree.rotation.y+=dt*.12
       body.visible=floating<.98
@@ -445,7 +517,7 @@ export function makeTree(lite, config) {
       topper.mesh.rotation.y=reduce?.07:Math.sin(time*.54)*.7
       topper.mesh.rotation.z=reduce?.04:Math.sin(time*.61)*.085
       topper.group.scale.setScalar(1+audio*.19)
-      topper.lamp.intensity=3+audio*12
+      topper.lamp.intensity=lampBase+audio*12
       for(const points of [particles,bulbs.points,topper.glow]) {
         const u=points.material.uniforms
         u.time.value=time;u.pixels.value=pixels;u.audio.value=audio

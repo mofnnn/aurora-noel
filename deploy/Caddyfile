@@ -1,0 +1,71 @@
+# 极光圣诞树 · Caddy 反代配置
+#
+# 用法（裸机）：
+#   sudo cp Caddyfile /etc/caddy/Caddyfile
+#   sudo sed -i 's/aurora.example.com/你的域名/' /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+#
+# 用法（Docker）：docker-compose.yml 里把 DOMAIN 传进来，见该文件。
+
+{
+	# 自动 HTTPS（Let's Encrypt / ZeroSSL），邮箱用于证书到期通知
+	email admin@example.com
+}
+
+aurora.example.com {
+	encode zstd gzip
+
+	root * /srv/aurora
+
+	# 1) 分享接口 -> Node（同域，所以前端不用改任何地址）
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8787
+	}
+
+	# 2) 静态站：找不到的路径回落 index.html（?gift= 走的就是这条）
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+
+	# 3) 安全头。camera=(self) 是手势控制要用的，别删
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(self), microphone=()"
+		X-Frame-Options SAMEORIGIN
+		-Server
+	}
+
+	# 4) 缓存：带 hash 的资源一年，音频一周，入口不缓存
+	@hashed path /assets/* /mediapipe/* /fonts/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@audio path /audio/*
+	header @audio Cache-Control "public, max-age=604800"
+
+	# 5) wasm 必须这个 MIME，否则 MediaPipe 的 instantiateStreaming 会报错
+	header /mediapipe/*.wasm Content-Type application/wasm
+
+	# 6) 访问日志（JSON，给 GoAccess / 日志分析用）
+	log {
+		output file /var/log/caddy/aurora-access.log {
+			roll_size 100MiB
+			roll_keep 5
+		}
+		format json
+	}
+}
+
+# 没有域名、只想先用 IP 试：把上面整段换成下面这段（注意：HTTP 下摄像头不可用，
+# 手势控制会失效，只能手指拖拽 —— 因为 getUserMedia 要求安全上下文）
+# :80 {
+# 	encode zstd gzip
+# 	root * /srv/aurora
+# 	handle /api/* {
+# 		reverse_proxy 127.0.0.1:8787
+# 	}
+# 	handle {
+# 		try_files {path} /index.html
+# 		file_server
+# 	}
+# }

@@ -1,85 +1,85 @@
 # 极光圣诞树 · Aurora Noël
 
-![预览](docs/preview.png)
+一棵在极光下会落雪的圣诞树：上传照片、写下祝福、选一首音乐，打包成一个链接送给朋友。手机打开就是 3D 场景，摄像头识别握拳可以「绽放星光」。
 
-在雪山与极光下实时渲染的交互式 3D 圣诞树。松针、灯串、彩球、礼盒、雪地、相册占位图全部由程序绘制，并支持摄像头手势控制与祝福分享。
+线上：**https://ggtips.xyz**
 
-## 功能
+## 能做什么
 
-- Three.js 实时场景：粒子星尘、极光天空、飘雪、辉光后期
-- 圣诞树 / 星光漂浮两种展示模式
-- 圣诞布置：粒子数量、主色、点缀色、礼盒与彩球数量
-- 回忆相册：照片保存在浏览器 IndexedDB，以 3D 金属相框展示
-- 手势控制：MediaPipe Hands，食指移动光标、捏合抓取照片、张开手掌绽放星光
-- 音乐律动：音频频谱驱动灯光与粒子
-- 圣诞倒计时、名字与祝福语定制
-- 祝福分享：把照片、祝福和自定义音乐打包成链接，朋友点开即可看到你的圣诞树
+- **3D 圣诞树**：6000 颗粒子、双股灯带、礼盒与彩球、极光天空、地面暖光、bloom 后期
+- **相框**：毛玻璃雪地上围成一圈的相框照片墙，点开可翻牌预览（最多 12 张）
+- **手势**：MediaPipe Hands，握拳绽放星光（需 HTTPS + 摄像头授权）
+- **配色与亮度**：主色/点缀色、礼盒与彩球配色、圣诞树与相框亮度（30–160%）都能自己调
+- **分享**：照片（自动压缩，≤900KB/张）+ 祝福语 + 音乐（≤5MB）打包成 `https://ggtips.xyz/gift/<id>`，30 天有效；带 `og:` 卡片，微信里能出图
+- **祝福墙**：分享时可勾选公开名字和祝福语（照片不公开），见 https://ggtips.xyz/wall
+- **运维页**：`/admin?token=…` 看礼盒列表、删除、统计
 
-## 技术栈
+## 目录
 
-React 19 · Three.js r181 · Vite 6 · @mediapipe/hands · @netlify/blobs · lucide-react
-
-## 本地运行
-
-需要 Node.js 22.12+，以及 pnpm 或 npm。
-
-```sh
-pnpm install
-pnpm dev
+```
+index.html            首屏骨架 + og 卡片 + 入口
+src/
+  main.jsx            React 状态、面板、分享表单
+  scene.js            three.js 世界（相机、雾、光、后期、WorldPass）
+  tree.js             树体粒子、灯带、礼物盒、彩球
+  sky.js              天空与极光（独立 scene，不吃雾）
+  gallery.js          相框墙、预览、亮度
+  hand.jsx            手势：模型预取、分阶段超时、错误文案
+  sound.js            音乐播放与礼物音频
+  share.js            分享载荷压缩与上传
+server/server.mjs     零依赖 Node 服务：/api/gift、/gift/<id>、/wall、/admin、静态托管
+deploy/               nginx、systemd、Docker、安装脚本
+docs/                 部署说明、服务器部署方案
+scripts/              构建辅助（拷贝 MediaPipe 资源等）
 ```
 
-打开终端显示的地址即可。追加 `?lite` 参数可以减少粒子、雪花和装饰，并关闭辉光后期。
+## 本地开发
 
-生产构建：
-
-```sh
-pnpm build
-pnpm preview
+```bash
+npm install          # 会顺带把 MediaPipe 资源拷到 public/mediapipe
+npm run dev          # http://127.0.0.1:5173
 ```
 
-分享链接依赖 Serverless 存储（Cloudflare KV 或 Netlify Blobs），`pnpm dev` / 静态预览中点击「生成分享链接」会提示服务未启用，这是正常现象。
+手势在 `http://127.0.0.1` 可用；局域网 IP 走 HTTP 时浏览器禁用摄像头，应用会直接提示改用 HTTPS。
 
-## 部署
+## 构建
 
-### Cloudflare Pages（当前线上）
-
-- 线上地址：https://aurora-noel.pages.dev
-- 分享存储：Cloudflare KV（绑定名 `GIFTS_KV`），免费额度 1GB，链接保留 30 天
-- 自动清理：`cleanup/` 下的 Cron Worker 每天检查并删除超过 30 天的分享
-- 后端：`functions/api/gift.js`
-- 配置：`wrangler.toml`
-
-```sh
-npm run build
-npx wrangler pages deploy dist --project-name aurora-noel --branch main
-npx wrangler deploy --config cleanup/wrangler.toml
+```bash
+npm run build        # 产物在 dist/
 ```
 
-最后一条是部署 30 天定时清理 Worker（每天 03:00 UTC 运行），不需要每次改网站都执行。
+Windows 上如果 esbuild 报 `Access is denied`，先设 `TEMP`/`TMP` 到一个可写目录再构建。
 
-KV 是最终一致的，新生成的分享链接可能需要最多约 60 秒才能在全球生效；前端已内置重试。
+## 部署（自有服务器）
 
-### Netlify
+```bash
+# 1) 站点
+rsync -a dist/ user@host:/srv/aurora/site/
 
-分享功能需要 Netlify Functions + Netlify Blobs，必须通过 Git 集成或 Netlify CLI 构建部署；直接拖拽纯静态压缩包不会启用 Function。
+# 2) 后端
+install -m 0644 server/server.mjs /srv/aurora/server/server.mjs
+install -d /var/lib/aurora-gifts
+systemctl restart aurora-api
 
-1. Netlify → Add new site → Import an existing project，选择本仓库
-2. Build command 填 `npm run build`，Publish directory 填 `dist`
-3. 仓库内的 `netlify.toml` 已配置 Functions 目录与 Node 22
+# 3) 反向代理：deploy/nginx-ggtips-443.conf → /etc/nginx/conf.d/
+nginx -t && systemctl reload nginx
+```
 
-## 使用说明
+环境变量见 `server/.env.example`（`PORT/HOST/PUBLIC_DIR/DATA_DIR/TTL_DAYS/ADMIN_TOKEN/APP_ORIGIN/...`）。
 
-- 拖动旋转，滚轮或双指缩放，按住画面绽放星光。
-- 「圣诞布置」可切换模式、调整粒子与装饰，或上传本地音乐。
-- 「回忆相册」支持 JPG / PNG / WEBP，照片保存在当前浏览器，不会上传。
-- 「手势控制」需要摄像头权限；视频帧只在浏览器本地处理。
-- 「定制祝福」可修改名字与祝福语，并在当前浏览器记住。
-- 「生成分享链接」会把祝福和相册照片压缩为 WebP 上传到分享存储（Cloudflare KV 或 Netlify Blobs），返回形如 `?gift=xxxxxxxx` 的链接；链接 30 天内有效，朋友打开后看到的是你的树、相册和祝福，不会写入对方浏览器。
-- 如果在「圣诞布置」里上传过本地音乐，分享时会一并同步（文件需小于 5MB）；没有自定义音乐时，朋友会听到默认曲目。
+## 运维
 
-## 素材与许可
+```bash
+systemctl status aurora-api
+curl -s localhost/api/health
+# 礼盒数据
+ls /var/lib/aurora-gifts/gifts | wc -l
+# 备份 + 探活（deploy 里带 cron 示例）
+/usr/local/bin/aurora-backup.sh
+```
 
-- 代码以 MIT License 开源，详见 [LICENSE](LICENSE)
-- Cormorant Garamond 与 Noto Serif SC 按 SIL Open Font License 分发，许可文件位于 `public/fonts/`
-- 手势识别使用 [MediaPipe Hands](https://developers.google.com/mediapipe)（Apache-2.0）
-- 默认音乐为外链 Ikson《Christmas》；外链不可用时播放项目内生成的《Silent Night》八音盒编曲
+`/admin?token=<ADMIN_TOKEN>` 可以按时间看所有礼盒、预览、删除；`ADMIN_TOKEN` 为空时该页面关闭。
+
+## 许可
+
+MIT。场景与交互源自 [wdaaaa/aurora-noel](https://github.com/wdaaaa/aurora-noel)，本仓库在其基础上做了中文文案、手机端取景与手势、亮度调节、分享后端自托管、祝福墙、运维页等改动。

@@ -1,0 +1,33 @@
+[Unit]
+Description=Aurora Noel gift API
+Documentation=https://github.com/wdaaaa/aurora-noel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aurora
+Group=aurora
+WorkingDirectory=/srv/aurora-api
+EnvironmentFile=/srv/aurora-api/.env
+ExecStart=/usr/bin/node /srv/aurora-api/server.mjs
+Restart=always
+RestartSec=3
+
+# 稳定性：进程挂了 systemd 拉起来；内存泄漏到 512M 就重启
+MemoryMax=512M
+TasksMax=256
+
+# 基本加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/aurora-gifts
+
+# 日志进 journald：journalctl -u aurora-api -f
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

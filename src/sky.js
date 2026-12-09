@@ -6,11 +6,26 @@ const screenVertex = `
   void main(){ vUv=uv; gl_Position=vec4(position.xy, 1.0, 1.0); }
 `
 
+// 六套背景预设：颜色是线性空间里的 rgb，和原 shader 的常量同量纲
+export const PRESETS = {
+  aurora: { top: [.012,.028,.068], bottom: [.045,.135,.191], glow: [.037,.026,.092], aurora: 1, stars: 1, moon: 1 },
+  snowpine: { top: [.015,.030,.050], bottom: [.090,.130,.160], glow: [.020,.040,.050], aurora: .22, stars: 1.25, moon: 1 },
+  dream: { top: [.060,.020,.100], bottom: [.160,.060,.200], glow: [.120,.040,.160], aurora: .18, stars: 1.7, moon: .6 },
+  warm: { top: [.085,.050,.085], bottom: [.360,.130,.085], glow: [.300,.115,.050], aurora: 0, stars: 0, moon: 0 },
+  lake: { top: [.010,.030,.070], bottom: [.030,.090,.140], glow: [.020,.050,.100], aurora: .35, stars: 1.4, moon: 1 },
+  glacier: { top: [.020,.060,.080], bottom: [.060,.160,.180], glow: [.050,.120,.120], aurora: .55, stars: .8, moon: .8 },
+}
 const skyFragment = `
   uniform float time;
   uniform float aspect;
   uniform float mobile;
   uniform float lightweight;
+  uniform vec3 uTop;
+  uniform vec3 uBottom;
+  uniform vec3 uGlow;
+  uniform float uAurora;
+  uniform float uStars;
+  uniform float uMoon;
   varying vec2 vUv;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453123); }
@@ -52,25 +67,25 @@ const skyFragment = `
   void main(){
     vec2 uv=vUv;
     vec2 p=vec2((uv.x-.5)*mix(clamp(aspect,.82,2.1),1.30,mobile),uv.y);
-    vec3 c=mix(vec3(.045,.135,.191),vec3(.012,.028,.068),smoothstep(.13,.96,uv.y));
-    c+=vec3(.037,.026,.092)*exp(-length((uv-vec2(.76,.72))*vec2(2.,3.))*2.);
-    c+=vec3(.009,.044,.054)*clouds(vec2(p.x*6.,p.y*11.))*sin(uv.y*3.1);
+    vec3 c=mix(uBottom,uTop,smoothstep(.13,.96,uv.y));
+    c+=uGlow*exp(-length((uv-vec2(.76,.72))*vec2(2.,3.))*2.);
+    c+=vec3(.009,.044,.054)*clouds(vec2(p.x*6.,p.y*11.))*sin(uv.y*3.1)*uAurora;
     vec2 st=vec2(uv.x*aspect,uv.y);
     float stars=starfield(st,mix(163.,102.,lightweight),.73)*.63+starfield(st,mix(73.,48.,lightweight),.94)*.92;
-    c+=vec3(.58,.76,1.)*stars*smoothstep(.16,.48,uv.y);
+    c+=vec3(.58,.76,1.)*stars*uStars*smoothstep(.16,.48,uv.y);
     vec2 a=p;
     a.y+=.20*a.x+.035*sin(a.x*6.+time*.05);
     vec3 lights=curtain(a,0.)*.67+curtain(a+vec2(.25,.16),1.)*.57;
     if(lightweight<.5)lights+=curtain(a-vec2(.20,.002),2.)*.35;
-    c+=lights*smoothstep(.28,.57,uv.y);
+    c+=lights*uAurora*smoothstep(.28,.57,uv.y);
     vec2 moon=(uv-vec2(mix(.88,.82,mobile),.827))*vec2(aspect,1.);
     float moonR=length(moon);
     float moonMask=1.-smoothstep(.014,.015,moonR);
     vec2 moonSurface=moon*68.;
     float moonLight=.54+.28*clouds(moonSurface*8.)+.24*sqrt(max(0.,1.-length(moonSurface)));
     float crescent=smoothstep(.015,.023,length(moon-vec2(.008,.004)));
-    c+=vec3(.73,.80,.82)*moonMask*moonLight*(.09+.91*crescent);
-    c+=vec3(.16,.22,.31)*exp(-moonR*31.)*.48;
+    c+=vec3(.73,.80,.82)*moonMask*moonLight*(.09+.91*crescent)*uMoon;
+    c+=vec3(.16,.22,.31)*exp(-moonR*31.)*.48*uMoon;
     float grain=hash(gl_FragCoord.xy+fract(time)*.001)-.5;
     gl_FragColor=vec4(pow(max(c+grain*.013,0.),vec3(2.45)),1.);
     #include <colorspace_fragment>
@@ -81,7 +96,13 @@ export function makeSky(lite) {
   const scene = new T.Scene()
   const camera = new T.Camera()
   const quad = new T.PlaneGeometry(2, 2)
-  const uniforms = { time:{value:0}, aspect:{value:1}, mobile:{value:0}, lightweight:{value:lite?1:0} }
+  const uniforms = {
+    time:{value:0}, aspect:{value:1}, mobile:{value:0}, lightweight:{value:lite?1:0},
+    uTop:{value:new T.Vector3(.012,.028,.068)},
+    uBottom:{value:new T.Vector3(.045,.135,.191)},
+    uGlow:{value:new T.Vector3(.037,.026,.092)},
+    uAurora:{value:1}, uStars:{value:1}, uMoon:{value:1},
+  }
   const sky = new T.Mesh(quad, new T.ShaderMaterial({ uniforms, vertexShader:screenVertex, fragmentShader:skyFragment, depthTest:false, depthWrite:false }))
   sky.frustumCulled = false
   scene.add(sky)
@@ -95,15 +116,82 @@ export function makeSky(lite) {
   terrain.frustumCulled = false
   terrain.renderOrder = 1
   scene.add(terrain)
+  // 自定义背景：图片/视频铺满整屏，盖在天空之下、地形之上
+  const bgUniforms = { map:{value:null}, cover:{value:new T.Vector2(1,1)} }
+  const bgMaterial = new T.ShaderMaterial({
+    uniforms: bgUniforms, vertexShader: screenVertex, transparent: true, depthTest: false, depthWrite: false,
+    fragmentShader: 'uniform sampler2D map; uniform vec2 cover; varying vec2 vUv; void main(){ vec2 uv=(vUv-.5)/cover+.5; vec4 c=texture2D(map,uv); if(c.a<.02) discard; gl_FragColor=c; #include <colorspace_fragment> }'.replace('#include', '\n#include').replace('> }','>\n}'),
+  })
+  const bgPlane = new T.Mesh(quad, bgMaterial)
+  bgPlane.frustumCulled = false
+  bgPlane.renderOrder = -1
+  bgPlane.visible = false
+  scene.add(bgPlane)
+  let bgVideo = null, bgAspect = 1, screenAspect = 1
+  function fitCover() {
+    // cover：图比屏宽就横向裁掉两边，图比屏窄就纵向裁掉上下，铺满且不变形
+    const wide = bgAspect > screenAspect
+    bgUniforms.cover.value.set(wide ? bgAspect / screenAspect : 1, wide ? 1 : screenAspect / bgAspect)
+  }
+  function setPreset(id) {
+    const preset = PRESETS[id] || PRESETS.aurora
+    uniforms.uTop.value.set(...preset.top)
+    uniforms.uBottom.value.set(...preset.bottom)
+    uniforms.uGlow.value.set(...preset.glow)
+    uniforms.uAurora.value = preset.aurora
+    uniforms.uStars.value = preset.stars
+    uniforms.uMoon.value = preset.moon
+    bgPlane.visible = false
+    sky.visible = true
+    if (bgVideo) { bgVideo.pause(); bgVideo = null; bgAspect = 1 }
+    bgUniforms.map.value?.dispose?.()
+    bgUniforms.map.value = null
+  }
+  function setCustom(media) {
+    if (!media) { setPreset('aurora'); return }
+    bgPlane.visible = true
+    sky.visible = false
+    bgUniforms.map.value?.dispose?.()
+    bgUniforms.map.value = null
+    if (bgVideo) { bgVideo.pause(); bgVideo = null }
+    if (media.kind === 'video') {
+      const video = document.createElement('video')
+      video.muted = true; video.loop = true; video.playsInline = true; video.autoplay = true
+      video.preload = 'auto'; video.src = media.url
+      video.play().catch(() => {})
+      const videoTexture = new T.VideoTexture(video)
+      videoTexture.colorSpace = T.SRGBColorSpace
+      bgUniforms.map.value = videoTexture
+      bgVideo = video
+      video.addEventListener('loadedmetadata', () => { bgAspect = (video.videoWidth || 16) / (video.videoHeight || 9); fitCover() })
+      bgAspect = 16 / 9
+    } else {
+      const imageTexture = new T.TextureLoader().load(media.url, image => {
+        bgAspect = (image.image.width || 16) / (image.image.height || 9)
+        fitCover()
+      })
+      imageTexture.colorSpace = T.SRGBColorSpace
+      bgUniforms.map.value = imageTexture
+      bgAspect = 16 / 9
+    }
+    fitCover()
+  }
+  setPreset('aurora')
   return {
     scene, camera, uniforms,
+    setPreset, setCustom,
     resize(width, height) {
       uniforms.aspect.value = width / height
       uniforms.mobile.value = width < 760 ? 1 : 0
+      screenAspect = width / height
+      fitCover()
       drawTerrain(texture.image, width, height, lite)
       texture.needsUpdate = true
     },
-    dispose() { quad.dispose(); sky.material.dispose(); terrain.material.dispose(); texture.dispose() },
+    dispose() {
+      quad.dispose(); sky.material.dispose(); terrain.material.dispose(); texture.dispose()
+      bgVideo?.pause(); bgUniforms.map.value?.dispose?.(); bgMaterial.dispose()
+    },
   }
 }
 

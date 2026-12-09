@@ -96,11 +96,12 @@ button svg{flex:none}
 .segmented button[aria-pressed=true]{color:#ffdfae;border-color:#e7b97790;background:#4f402b70}
 .colors{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .color-control{display:flex;align-items:center;gap:7px;padding:5px 6px 5px 8px;border:1px solid var(--line);border-radius:6px;font-size:11px;color:#d1dfdf}
-.color-control input{width:23px;height:22px;padding:0;border:0;border-radius:3px;background:transparent;cursor:pointer}
+.color-control>input[type=color]{width:23px;height:22px;padding:0;border:0;border-radius:3px;background:transparent;cursor:pointer}
 .range-control{display:grid;gap:7px;margin:8px 0 13px;font-size:12px}
 .range-control>span{display:flex;justify-content:space-between}
 .range-control output{color:#f7d196;font-variant-numeric:tabular-nums}
 .range-control input{accent-color:#e9c17f;width:100%;margin:0;cursor:pointer}
+.range-hint{margin:0 0 10px;font-size:11px;line-height:1.55;color:var(--soft)}
 .name-form{display:grid;gap:12px;padding-top:21px}
 .name-form label{font-size:14px;color:#ddede7}
 .name-form input{padding:12px;width:100%;border:1px solid #a4c6ce70;border-radius:7px;background:#071723;color:#fff1d7}
@@ -122,6 +123,21 @@ button svg{flex:none}
 .share-result .secondary{flex:1 1 0}
 .gift-badge{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;padding:5px 10px;border:1px solid #f0c99555;border-radius:100px;background:#0c1f2acc;color:#f6d5a2;font-size:11px;letter-spacing:.04em}
 .gift-badge.is-error{border-color:#ff9a8a66;color:#ffb9ae}
+.invite-badge{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;padding:5px 10px;border:1px solid #8fd3c055;border-radius:100px;background:#0a2229cc;color:#b8e8dc;font-size:11px;letter-spacing:.04em}
+.invite-badge b{color:#ffd98a;font-weight:600}
+.invite-badge.is-error{border-color:#ff9a8a66;color:#ffb9ae}
+.invite-left{margin:0 0 10px;font-size:12px;color:#a9c8c0}
+.invite-left b{color:#ffd98a;letter-spacing:.06em}
+.share-again{display:inline-flex;align-items:center;gap:6px;margin-top:10px}
+.my-gifts{margin-top:18px;padding-top:14px;border-top:1px solid #a4c6ce33}
+.my-gifts h3{margin:0 0 6px;font-size:13px;color:#f0dcc0;letter-spacing:.04em}
+.my-gifts ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.my-gifts li{display:flex;align-items:center;gap:8px}
+.my-gift-open{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;border:1px solid #a4c6ce44;border-radius:7px;background:#061420;color:#ffe9c4;font:inherit;text-align:left;cursor:pointer}
+.my-gift-open span{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.my-gift-open small{font-size:10.5px;color:#8fb0ae}
+.my-gift-open .my-gift-link{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:#87a6a4}
+.my-gift-copy{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;font-size:11.5px}
 .share-spin{animation:share-spin .9s linear infinite}
 @keyframes share-spin{to{transform:rotate(360deg)}}
 .gallery-panel p,.notice,.help-list p{font-size:13px;line-height:1.6;color:#c1d3d2}
@@ -217,3 +233,81 @@ button svg{flex:none}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
+
+/* ---- 分享：祝福墙勾选 ---- */
+.share-check{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;font-size:12px;line-height:1.6;color:#b7c9c8;cursor:pointer}
+.share-check input{margin:2px 0 0;width:15px;height:15px;accent-color:#78c8a6;flex:none}
+.share-check a{color:var(--gold);text-decoration:underline;text-underline-offset:2px}
+
+/* ---- 横屏手机：把竖向堆叠改成左右分区，别让 dock 压住标题 ---- */
+@media (orientation:landscape) and (max-height:560px){
+  .hero{top:calc(max(10px,env(safe-area-inset-top)) + 30px);left:max(12px,env(safe-area-inset-left))}
+  .hero-copy{max-width:min(42vw,320px)}
+  .hero h1{font-size:clamp(22px,5.4vh,34px)}
+  .hero-wish{font-size:11.5px}
+  .brand>span{font-size:18px}
+  .brand-icon{width:30px;height:30px}
+  .dock{top:50%;right:max(12px,env(safe-area-inset-right));bottom:auto;left:auto;transform:translateY(-50%);flex-direction:column;gap:6px}
+  .dock button{flex-direction:column;width:60px;height:48px;padding:0;gap:4px}
+  .dock button svg{width:15px;height:15px}
+  .dock button span{font-size:9.5px}
+  .panel{width:min(430px,64vw);max-height:100%}
+  .panel-heading{padding:max(14px,env(safe-area-inset-top)) 20px 12px}
+  .hand-hud{top:auto;bottom:max(10px,env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left))}
+}
+
+/* ---- 祝福墙弹幕：hero 下方的一条带子，从右向左飘 ---- */
+.danmaku{position:absolute;z-index:1;left:0;right:0;top:240px;height:78px;overflow:hidden;pointer-events:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);
+  opacity:0;transition:opacity .9s ease .35s}
+.danmaku.is-ready{opacity:1}
+.dm{position:absolute;left:0;white-space:nowrap;line-height:var(--lane,34px);font-size:calc(15px * var(--dm-scale,1));color:#f1e7d3;
+  opacity:var(--dm-alpha,1);
+  text-shadow:0 1px 10px #030c14f2,0 0 3px #030c14cc;will-change:transform;
+  animation-name:dm-run;animation-timing-function:linear;animation-fill-mode:forwards}
+.dm .who{color:#a6d4c6;font-weight:600}
+.dm .sep{margin:0 .45em;color:#5c9184}
+@keyframes dm-run{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--shift,-100vw),0,0)}}
+.danmaku.is-paused .dm{animation-play-state:paused}
+@media (max-width:560px){.dm{font-size:calc(14px * var(--dm-scale,1))}}
+@media (prefers-reduced-motion:reduce){.danmaku{display:none}}
+
+.swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:2px 0 10px}
+.swatch{display:flex;align-items:center;gap:6px;padding:6px;border:1px solid var(--line);border-radius:6px;background:#142633;color:#d1dfdf;font-size:11px;cursor:pointer}
+.swatch i{width:18px;height:18px;border-radius:4px;box-shadow:0 0 0 1px #ffffff22 inset;flex:none}
+.swatch span{white-space:nowrap}
+.swatch.is-active{color:#ffe6bd;border-color:#e7b97790;background:#4f402b60}
+
+/* ---- 旋转方式与背景选择 ---- */
+.mode-row{margin-top:8px}
+.bg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:2px 0 10px}
+.bg-swatch{display:flex;flex-direction:column;gap:5px;padding:5px;border:1px solid var(--line);border-radius:8px;background:#0f2029;color:#c6d6d6;font-size:11px;cursor:pointer;text-align:left}
+.bg-preview{display:block;width:100%;aspect-ratio:16/10;border-radius:5px;box-shadow:0 0 0 1px #ffffff14 inset;background-size:cover;background-position:center}
+.bg-name{display:block;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bg-swatch.is-active{color:#ffe6bd;border-color:#e7b97790;background:#4f402b60}
+.bg-swatch.is-active .bg-preview{box-shadow:0 0 0 2px #e7b977cc inset}
+.bg-actions{display:flex;gap:8px;margin-top:6px}
+.bg-actions .secondary{flex:1}
+/* 自绘取色器（手机和电脑同一套界面） */
+.color-control{justify-content:space-between;gap:8px}
+.color-control input[type=color]{display:none}
+.color-trigger{display:flex;align-items:center;gap:6px;padding:2px 4px;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.color-trigger code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;color:#9fb3bf}
+.color-dot{width:18px;height:18px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.color-pop{border:0;padding:0;margin:0;width:100vw;max-width:100vw;height:100vh;max-height:100vh;background:transparent;color:inherit}
+.color-pop::backdrop{background:rgba(3,8,14,.56);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.color-shell{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+.color-card{width:min(320px,88vw);background:#0c1a26;border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 26px 60px rgba(0,0,0,.55)}
+.color-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:14px}
+.color-head code{margin-left:auto;color:#9fb3bf;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.color-plane{position:relative;height:150px;border-radius:10px;overflow:hidden;touch-action:none;cursor:crosshair}
+.color-plane-white{position:absolute;inset:0;background:linear-gradient(to right,#fff,rgba(255,255,255,0))}
+.color-plane-black{position:absolute;inset:0;background:linear-gradient(to top,#000,rgba(0,0,0,0))}
+.color-knob{position:absolute;width:14px;height:14px;border-radius:50%;border:2px solid #fff;transform:translate(-50%,-50%);box-shadow:0 1px 4px rgba(0,0,0,.55);pointer-events:none}
+.color-hue{width:100%;height:12px;margin:12px 0;border-radius:6px;-webkit-appearance:none;appearance:none;border:0;outline:0;display:block}
+.color-hue::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid #0c1a26;box-shadow:0 1px 3px rgba(0,0,0,.6)}
+.color-hue::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #0c1a26}
+.color-foot{display:flex;align-items:center;gap:8px;margin-top:12px}
+.color-hex{display:flex;align-items:center;gap:2px;flex:1;min-width:0;background:#081420;border:1px solid var(--line);border-radius:8px;padding:5px 8px;color:#9fb3bf;font-size:13px}
+.color-hex input{width:100%;min-width:0;background:transparent;border:0;outline:0;color:#e9f1f6;font-family:ui-monospace,Menlo,monospace;font-size:13px;text-transform:lowercase}

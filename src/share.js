@@ -32,34 +32,74 @@ export async function compressPhoto(file, max = 1440, quality = .82) {
   return data
 }
 
-export async function createShareLink({ name, message, removed, photos, audioFile, onProgress, onAudioProgress }) {
+const MAX_SHARE_PHOTOS = 12
+const MAX_BG_CHARS = 700 * 1024
+const MAX_BODY_CHARS = 5 * 1024 * 1024
+
+export async function createShareLink({ name, message, from, removed, photos, audioFile, expose, scene, background, code, onProgress, onAudioProgress }) {
   if (location.protocol === 'file:') throw new Error('unavailable')
   if (audioFile && audioFile.size > MAX_AUDIO_BYTES) throw new Error('audio-too-large')
+
+  const usable = photos.filter(item => item.blob)
+  const candidates = usable.length > MAX_SHARE_PHOTOS ? usable.slice(-MAX_SHARE_PHOTOS) : usable
   const payloadPhotos = []
-  for (let index = 0; index < photos.length; index++) {
-    const item = photos[index]
-    if (!item.blob) continue
-    const data = await compressPhoto(item.blob)
-    if (data.length > MAX_PHOTO_CHARS) throw new Error('photo-too-large')
+  let skipped = Math.max(0, usable.length - candidates.length)
+  for (let index = 0; index < candidates.length; index++) {
+    const item = candidates[index]
+    let data = ''
+    try {
+      data = await compressPhoto(item.blob)
+    } catch {
+      skipped += 1
+      onProgress?.(index + 1, candidates.length)
+      continue
+    }
+    if (data.length > MAX_PHOTO_CHARS) {
+      skipped += 1
+      onProgress?.(index + 1, candidates.length)
+      continue
+    }
     payloadPhotos.push({ name: item.name, data })
-    onProgress?.(index + 1, photos.length)
+    onProgress?.(index + 1, candidates.length)
   }
 
-  const body = JSON.stringify({
-    name,
-    message,
-    removed,
-    photos: payloadPhotos,
-    audioName: audioFile?.name || '',
-    hasAudio: Boolean(audioFile),
-  })
-  if (body.length > 5 * 1024 * 1024) throw new Error('too-large')
+  // 上传的背景图（只有图片能跟着走，视频太大）压到 700KB 内塞进礼盒
+  let payloadBg = null
+  if (background?.blob && background.kind === 'image') {
+    try {
+      const data = await compressPhoto(background.blob, 1800, .8)
+      if (data.length <= MAX_BG_CHARS) payloadBg = { name: background.name || '背景图', data }
+    } catch {}
+  }
+
+  let body = ''
+  for (;;) {
+    body = JSON.stringify({
+      name,
+      message,
+      from: from || '',
+      removed,
+      photos: payloadPhotos,
+      audioName: audioFile?.name || '',
+      hasAudio: Boolean(audioFile),
+      expose: Boolean(expose),
+      ...(scene ? { scene } : {}),
+      ...(payloadBg ? { bg: payloadBg } : {}),
+    })
+    if (body.length <= MAX_BODY_CHARS) break
+    if (!payloadPhotos.length) throw new Error('too-large')
+    payloadPhotos.shift()
+    skipped += 1
+  }
 
   let response
   try {
     response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(code ? { 'x-invite-code': code } : {}),
+      },
       body,
     })
   } catch {
@@ -92,7 +132,35 @@ export async function createShareLink({ name, message, removed, photos, audioFil
     onAudioProgress?.('')
   }
 
-  return { id: result.id, hasAudio, url: `${location.origin}${location.pathname}?gift=${result.id}` }
+  // 分享页：优先用 /gift/<id>（服务器会渲染带图文的预览卡片），
+  // 静态托管（Netlify/Cloudflare）没有这个路由时退回 ?gift=<id>
+  let url = `${location.origin}${location.pathname}?gift=${result.id}`
+  try {
+    const probe = await fetch(`/gift/${result.id}`, { method: 'HEAD' })
+    if (probe.ok && probe.headers.get('x-gift-preview') === '1') url = `${location.origin}/gift/${result.id}`
+  } catch {}
+
+  return {
+    id: result.id,
+    hasAudio,
+    url,
+    photoCount: payloadPhotos.length,
+    bgIncluded: Boolean(payloadBg),
+    skipped,
+    invite: result.invite || null,
+  }
+}
+
+export async function fetchInvite(code) {
+  if (!code) return null
+  try {
+    const response = await fetch(`/api/code/${encodeURIComponent(code)}`)
+    if (!response.ok) return null
+    const result = await response.json()
+    return result && result.ok === false ? null : result
+  } catch {
+    return null
+  }
 }
 
 async function fetchWithRetry(url, attempts = 3) {

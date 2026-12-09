@@ -1,0 +1,48 @@
+# 极光圣诞树 · Docker 一键起（在 deploy/ 目录下执行）
+#
+#   cd deploy
+#   DOMAIN=noel.example.com ACME_EMAIL=you@example.com docker compose up -d --build
+#
+# 目录约定：
+#   ../site     静态站（构建产物，含 index.html）
+#   ../server   server.mjs
+# 数据卷 gift-data 存分享内容、caddy-data 存证书，别随手 down -v。
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATA_DIR: /data
+      SERVE_STATIC: "0"
+      TTL_DAYS: "30"
+      TRUST_PROXY: "1"
+    volumes:
+      - gift-data:/data
+    expose:
+      - "8787"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+    volumes:
+      - ./Caddyfile.docker:/etc/caddy/Caddyfile:ro
+      - ../site:/srv/aurora:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  gift-data:
+  caddy-data:
+  caddy-config:

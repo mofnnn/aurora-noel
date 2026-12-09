@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 
-export const defaultTrack='https://nobody-r.github.io/christmas-tree/audio/christmas-by-ikson.mp3'
-const fallbackTrack=import.meta.env.BASE_URL+'audio/silent-night-music-box.mp3'
+// 默认曲放在自己的服务器上：之前指向 GitHub Pages，国内首次要下 1.7MB、实测几十秒
+// （本机实测：GitHub 版 6713KB 用了 581s，本地版 398KB 只用 1.0s）。
+export const defaultTrack=import.meta.env.BASE_URL+'audio/silent-night-music-box.mp3'
 
-export function useSound(level) {
+export function useSound(level, options = {}) {
+  const deferDefault = Boolean(options.deferDefault)
   const element=useRef(null), graph=useRef(null), requested=useRef(true), revision=useRef(0), localUrl=useRef(null)
+  // 打开别人的分享时，先别放默认曲：等好友的音乐下载完（或确认没有音乐）再开始
+  const ready=useRef(!deferDefault)
+  const pendingUnlock=useRef(false)
   const [playing,setPlaying]=useState(false)
   const [blocked,setBlocked]=useState(false)
-  const [title,setTitle]=useState('Christmas by Ikson')
+  const [title,setTitle]=useState('Silent Night · Music Box')
   const [failed,setFailed]=useState(false)
   const [file,setFile]=useState(null)
 
@@ -30,6 +35,7 @@ export function useSound(level) {
   async function play(interaction=false) {
     const audio=element.current
     if(!audio)return
+    if(!ready.current){ if(interaction)pendingUnlock.current=true; return }
     const id=++revision.current
     requested.current=true
     if(interaction){try{connect()}catch{}}
@@ -51,12 +57,14 @@ export function useSound(level) {
     setBlocked(false)
   }
   function unlock() {
+    if(!ready.current){ pendingUnlock.current=true; return }
     if(!requested.current || !element.current)return
     if(element.current.paused)play(true)
     else {try{connect()}catch{}}
   }
   function upload(file) {
     if(!file)return
+    ready.current=true
     if(localUrl.current)URL.revokeObjectURL(localUrl.current)
     localUrl.current=URL.createObjectURL(file)
     element.current.src=localUrl.current
@@ -66,6 +74,8 @@ export function useSound(level) {
     play(true)
   }
   function setSource(url,name='好友分享的音乐') {
+    ready.current=true
+    requested.current=true
     if(localUrl.current)URL.revokeObjectURL(localUrl.current)
     localUrl.current=url
     if(element.current)element.current.src=url
@@ -80,17 +90,14 @@ export function useSound(level) {
     const stop=()=>setPlaying(false)
     const error=()=>{
       setPlaying(false)
-      if(audio.src===defaultTrack) {
-        audio.src=fallbackTrack
-        setTitle('Silent Night · Music Box')
-        if(requested.current)play()
-      }else setFailed(true)
+      setFailed(true)
     }
     audio.addEventListener('playing',start)
     audio.addEventListener('pause',stop)
     audio.addEventListener('error',error)
     audio.volume=.58
-    play()
+    if(ready.current)play()
+    else requested.current=false
     let frame
     function analyse(){
       const chain=graph.current
@@ -115,5 +122,13 @@ export function useSound(level) {
     }
   },[level])
 
-  return {element,playing,blocked,title,failed,file,upload,unlock,setSource,toggle:()=>playing?pause():play(true)}
+  // 好友的分享确认没有音乐（或加载失败）时叫一声：这时才允许放默认曲目
+  function release() {
+    if(ready.current)return
+    ready.current=true
+    requested.current=true
+    play(pendingUnlock.current)
+  }
+
+  return {element,playing,blocked,title,failed,file,upload,unlock,setSource,release,toggle:()=>playing?pause():play(true)}
 }

@@ -13,6 +13,14 @@ import { makeGallery } from './gallery'
 const TAU=Math.PI*2
 const fit=(a,b,speed,dt)=>T.MathUtils.damp(a,b,speed,dt)
 
+/** 低端设备判定：核少、内存小、或者系统要求减少动效 */
+function lowEnd() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return true
+  const cores = navigator.hardwareConcurrency || 8
+  const memory = navigator.deviceMemory || 8
+  return cores <= 4 || memory <= 2
+}
+
 class WorldPass extends Pass {
   constructor(sky, scene, camera) {
     super()
@@ -132,6 +140,8 @@ export function createWorld(element, options) {
   controls.minPolarAngle=.55
   controls.maxPolarAngle=Math.PI*.55
   controls.target.set(0,.74,0)
+  controls.autoRotate = true
+  controls.autoRotateSpeed = .38
   const sky=makeSky(lite)
   const tree=makeTree(lite,config)
   const gallery=makeGallery(reduce,renderer)
@@ -174,24 +184,28 @@ export function createWorld(element, options) {
     mouse.y=1-(event.clientY-rect.top)/rect.height*2
     mouse.active=event.clientX>=rect.left && event.clientX<=rect.right && event.clientY>=rect.top && event.clientY<=rect.bottom
   }
+  let pressTimer=0
   const down=event=>{
     if(event.button!==0 || activePointer!==null)return
     activePointer=event.pointerId
     coordinates(event)
-    if(event.pointerType==='touch' && gallery.tap(camera,mouse.x,mouse.y)) {
+    // 点照片只是打开照片；只有按住 130ms 才当作「星光散开」，避免轻点闪一下
+    if(gallery.tap(camera,mouse.x,mouse.y)) {
       mouse.active=false
       return
     }
-    mouse.pinch=true
+    clearTimeout(pressTimer)
+    pressTimer=setTimeout(()=>{ if(activePointer!==null)mouse.pinch=true },130)
   }
   const up=event=>{
     if(event.pointerId!==activePointer)return
+    clearTimeout(pressTimer)
     activePointer=null
     mouse.pinch=false
     if(event.pointerType==='touch' || event.type==='pointercancel')mouse.active=false
   }
   const leave=()=>{ mouse.active=false }
-  const blur=()=>{ activePointer=null; mouse.active=false; mouse.pinch=false }
+  const blur=()=>{ clearTimeout(pressTimer); activePointer=null; mouse.active=false; mouse.pinch=false }
   surface.addEventListener('pointermove',coordinates)
   surface.addEventListener('pointerleave',leave)
   surface.addEventListener('pointerdown',down)
@@ -203,7 +217,9 @@ export function createWorld(element, options) {
     if(!w||!h)return
     const mobile=w<760, ratio=w/h
     burstWidth=T.MathUtils.clamp(ratio*.81,.43,1)
-    pixels=Math.min(lite?1:1.45,window.devicePixelRatio||1)
+    // 老机型/低内存：少画点像素，换稳定帧率（视觉差别很小，掉帧差别很大）
+    const weak=lowEnd()
+    pixels=Math.min(lite?1:(weak?1.1:1.45),window.devicePixelRatio||1)
     renderer.setPixelRatio(pixels)
     renderer.setSize(w,h,false)
     if(composer){composer.setPixelRatio(pixels);composer.setSize(w,h)}
@@ -219,7 +235,13 @@ export function createWorld(element, options) {
     camera.updateProjectionMatrix()
     controls.update()
   }
-  const observer=new ResizeObserver(resize)
+  // 手机上点一下就可能让浏览器地址栏收起/展开，元素尺寸会连着跳好几次；每次都立刻重建
+  // 后期缓冲，容易在重建那一帧只画出天空。这里等尺寸稳定 90ms 再一次性 resize。
+  let resizeTimer=0
+  const observer=new ResizeObserver(()=>{
+    clearTimeout(resizeTimer)
+    resizeTimer=setTimeout(resize,90)
+  })
   observer.observe(element)
   resize()
 
@@ -253,10 +275,25 @@ export function createWorld(element, options) {
     else {worldPass.renderToScreen=true;worldPass.render(renderer,null,null)}
   }
   frameId=requestAnimationFrame(tick)
+  // 布置面板的“亮度”两条：树（粒子/灯串/树顶）由 tree 自己处理，相框交给 gallery
+  let customBackground = null
+  function setBackground(preset, custom) {
+    customBackground = custom || customBackground
+    if ((preset === 'custom' || custom) && customBackground) sky.setCustom(customBackground)
+    else sky.setPreset(preset === 'custom' ? 'aurora' : (preset || 'aurora'))
+  }
+  function applyConfig(next) {
+    tree.update(next)
+    gallery.setBrightness(next.frameBrightness===undefined?1:next.frameBrightness/100)
+    controls.autoRotate = next.autoRotate !== false
+    if (next.background) setBackground(next.background, next.background === 'custom' ? customBackground : null)
+  }
+  applyConfig(config)
   return {
-    config: tree.update,
+    config: applyConfig,
     photos: gallery.update,
     setMode(next){ mode=next },
+    background: setBackground,
     dispose(){
       disposed=true
       cancelAnimationFrame(frameId)

@@ -5,11 +5,37 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#06111c" />
     <link rel="icon" type="image/png" href="./favicon.png" />
-    <meta name="description" content="在极光下点亮你的圣诞树，收藏属于你的冬夜回忆。" />
     <title>Merry Christmas</title>
+    <meta name="description" content="在极光下点亮你的圣诞树，把照片、祝福和音乐打包成一个链接送给朋友。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="极光圣诞树" />
+    <meta property="og:title" content="极光圣诞树 · 把今晚的星光送给你" />
+    <meta property="og:description" content="在极光下点亮你的圣诞树，把照片、祝福和音乐打包成一个链接送给朋友。" />
+    <meta property="og:image" content="https://ggtips.xyz/og-cover.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:url" content="https://ggtips.xyz/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="极光圣诞树" />
+    <meta name="twitter:description" content="在极光下点亮你的圣诞树，把照片、祝福和音乐打包成一个链接送给朋友。" />
+    <meta name="twitter:image" content="https://ggtips.xyz/og-cover.jpg" />
+    <link rel="preload" as="font" type="font/woff2" href="./fonts/cormorant.woff2" crossorigin />
+    <style>
+      /* 首屏骨架：JS 还没到时先给一张像样的开场，避免白屏 */
+      html,body{margin:0;height:100%;background:#050b12;color:#eaf4f2}
+      .boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+        gap:14px;background:radial-gradient(120% 80% at 50% 0%,#0d2431 0%,#050b12 62%);font-family:Georgia,"Times New Roman",serif}
+      .boot-brand{margin:0;font-size:12px;letter-spacing:.42em;color:#8fb6ad}
+      .boot h1{margin:0;font-size:clamp(38px,11vw,74px);font-weight:400;line-height:1.1;color:#f4efe4;text-align:center}
+      .boot h1 em{font-style:italic;color:#ffd98a}
+      .boot-sub{margin:6px 0 0;font-size:13px;letter-spacing:.16em;color:#7f9a94;animation:boot-pulse 2.4s ease-in-out infinite}
+      .boot-line{width:min(220px,52vw);height:1px;margin-top:10px;background:linear-gradient(90deg,transparent,#4d7f74,transparent)}
+      @keyframes boot-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+      @media (prefers-reduced-motion:reduce){.boot-sub{animation:none}}
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" aria-hidden="true"><p class="boot-brand">✦ AURORA NOËL</p><h1>Merry <em>Christmas</em></h1><p class="boot-sub">正在点亮圣诞树…</p><div class="boot-line"></div></div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

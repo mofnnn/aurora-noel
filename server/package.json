@@ -1,0 +1,15 @@
+{
+  "name": "aurora-noel-server",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Aurora Noel 自托管服务：/api/gift 分享接口 + 可选的静态托管",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "SERVE_STATIC=1 node server.mjs",
+    "health": "node -e \"fetch('http://127.0.0.1:'+(process.env.PORT||8787)+'/api/health').then(r=>r.text()).then(console.log)\""
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

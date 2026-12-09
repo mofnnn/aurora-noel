@@ -133,7 +133,7 @@ async function buildCover({ name, message, from, photo, url }) {
 
   // 带二维码时，内容整体收进 1:1 中间安全区（微信卡片会裁掉两侧），二维码才不会被裁没
   const card = Boolean(url)
-  const photoBox = photo ? (card ? { x: 76, y: 76, w: 368, h: 334 } : { x: 76, y: 96, w: 444, h: 440 }) : null
+  const photoBox = photo ? (card ? { x: 296, y: 60, w: 196, h: 216 } : { x: 76, y: 96, w: 444, h: 440 }) : null
   if (photoBox) {
     const image = await loadImageElement(photo).catch(() => null)
     if (image) {
@@ -152,29 +152,29 @@ async function buildCover({ name, message, from, photo, url }) {
     }
   }
 
-  const left = card ? 480 : photoBox ? 572 : 84
-  const textRight = COVER_WIDTH - 72
+  const left = card ? 520 : photoBox ? 572 : 84
+  const textRight = card ? 892 : COVER_WIDTH - 72
   const maxWidth = textRight - left
   const who = String(from || name || '有人').slice(0, 14)
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = 'rgba(150,200,185,.92)'
   ctx.font = '600 20px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
   try { ctx.letterSpacing = '6px' } catch {}
-  ctx.fillText('AURORA NOËL · 圣诞分享', left, card ? 150 : 152)
+  ctx.fillText('AURORA NOËL · 圣诞分享', left, card ? 124 : 152)
   try { ctx.letterSpacing = '0px' } catch {}
 
   ctx.fillStyle = '#f3ead9'
   ctx.font = `500 ${card ? 38 : photoBox ? 44 : 50}px "Songti SC","Noto Serif SC",Georgia,serif`
-  ctx.fillText(`${who} 给你留了一棵`, left, card ? 220 : 244)
+  ctx.fillText(`${who} 给你留了一棵`, left, card ? 214 : 244)
 
   ctx.fillStyle = '#ffe3a8'
   ctx.font = `600 ${card ? 68 : photoBox ? 82 : 92}px "Songti SC","Noto Serif SC",Georgia,serif`
-  ctx.fillText('圣诞树', left, card ? 304 : 340)
+  ctx.fillText('圣诞树', left, card ? 300 : 340)
 
   ctx.fillStyle = '#cfe0da'
   ctx.font = `400 ${card ? 25 : photoBox ? 27 : 30}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`
-  wrapLines(ctx, message || '愿今夜的星光，落在你身旁。', maxWidth, card ? 2 : 3)
-    .forEach((line, index) => ctx.fillText(line, left, (card ? 362 : 408) + index * (card ? 36 : 42)))
+  wrapLines(ctx, message || '愿今夜的星光，落在你身旁。', maxWidth, card ? 3 : 3)
+    .forEach((line, index) => ctx.fillText(line, left, (card ? 352 : 408) + index * (card ? 30 : 42)))
 
   // 二维码里是最终分享链接；和文字二选一，不再把域名印在图上
   if (url) {
